@@ -6,10 +6,17 @@ spec:
   rules:
     - http:
         paths:
+          - path: /pingpong
+            pathType: Prefix
+            backend:
+              service:
+                name: pingpong-svc
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: todo-app-svc
+                name: log-output-svc
                 port:
                   number: 80
