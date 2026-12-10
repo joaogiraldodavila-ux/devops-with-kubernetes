@@ -15,3 +15,7 @@ spec:
       containers:
         - name: todo-app
           image: joaogiraldodavila/devops-with-kubernetes:1.2
+          imagePullPolicy: Always
+          env:
+            - name: PORT
+              value: "3000"
