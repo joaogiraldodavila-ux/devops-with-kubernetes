@@ -1,14 +1,21 @@
-﻿const http = require("http");
+﻿const fs = require("fs");
+const path = require("path");
+const http = require("http");
 
 const port = process.env.PORT || 3000;
+const countFile = process.env.COUNT_FILE || "/usr/src/app/files/pingpong.txt";
 let counter = 0;
+
+fs.mkdirSync(path.dirname(countFile), { recursive: true });
+fs.writeFileSync(countFile, `${counter}\n`, "utf8");
 
 const server = http.createServer((req, res) => {
   if (req.method === "GET" && req.url === "/pingpong") {
-    const body = `pong ${counter}\n`;
+    const current = counter;
     counter += 1;
+    fs.writeFileSync(countFile, `${counter}\n`, "utf8");
     res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end(body);
+    res.end(`pong ${current}\n`);
     return;
   }
 

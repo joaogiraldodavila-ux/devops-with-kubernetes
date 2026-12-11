@@ -12,10 +12,20 @@ spec:
       labels:
         app: pingpong
     spec:
+      nodeName: k3d-k3s-default-agent-0
+      volumes:
+        - name: shared-storage
+          persistentVolumeClaim:
+            claimName: shared-data-pvc
       containers:
         - name: pingpong
-          image: joaogiraldodavila/devops-with-kubernetes:1.4
+          image: joaogiraldodavila/devops-with-kubernetes:1.6
           imagePullPolicy: Always
           env:
             - name: PORT
               value: "3000"
+            - name: COUNT_FILE
+              value: "/usr/src/app/files/pingpong.txt"
+          volumeMounts:
+            - name: shared-storage
+              mountPath: /usr/src/app/files
