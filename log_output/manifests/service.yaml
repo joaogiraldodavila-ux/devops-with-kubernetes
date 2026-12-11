@@ -2,6 +2,7 @@
 kind: Service
 metadata:
   name: log-output-svc
+  namespace: ejercicios
 spec:
   type: ClusterIP
   selector:
@@ -11,3 +12,4 @@ spec:
       protocol: TCP
       port: 80
       targetPort: 3000
+

@@ -2,6 +2,7 @@
 kind: Ingress
 metadata:
   name: log-output-ing
+  namespace: ejercicios
 spec:
   rules:
     - http:
@@ -13,3 +14,4 @@ spec:
                 name: log-output-svc
                 port:
                   number: 80
+
