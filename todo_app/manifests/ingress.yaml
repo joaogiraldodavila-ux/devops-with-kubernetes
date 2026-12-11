@@ -2,6 +2,7 @@
 kind: Ingress
 metadata:
   name: todo-app-ing
+  namespace: proyecto
 spec:
   rules:
     - http:
@@ -20,3 +21,4 @@ spec:
                 name: todo-app-svc
                 port:
                   number: 80
+

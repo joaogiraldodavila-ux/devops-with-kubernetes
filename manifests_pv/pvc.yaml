@@ -2,6 +2,7 @@
 kind: PersistentVolumeClaim
 metadata:
   name: shared-data-pvc
+  namespace: proyecto
 spec:
   storageClassName: manual
   accessModes:
@@ -9,3 +10,4 @@ spec:
   resources:
     requests:
       storage: 1Gi
+
