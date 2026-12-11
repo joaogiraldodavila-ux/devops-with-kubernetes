@@ -5,15 +5,11 @@ const https = require("https");
 
 const port = process.env.PORT || 3000;
 const dataDir = process.env.DATA_DIR || "/usr/src/app/files";
+const todoBackendUrl = process.env.TODO_BACKEND_URL || "http://todo-backend-svc:80/todos";
+const todoBackendPublicUrl = process.env.TODO_BACKEND_PUBLIC_URL || "http://localhost:3001/todos";
 const imagePath = path.join(dataDir, "todo-image.jpg");
 const timestampPath = path.join(dataDir, "todo-image.timestamp");
 const cacheDurationMs = 10 * 60 * 1000;
-
-const initialTodos = [
-  "Learn Kubernetes basics",
-  "Deploy application to cluster",
-  "Configure persistent volumes"
-];
 
 fs.mkdirSync(dataDir, { recursive: true });
 
@@ -79,12 +75,44 @@ async function ensureCachedImage() {
   }
 }
 
+function fetchTodosFromBackend(urlStr) {
+  return new Promise((resolve, reject) => {
+    http
+      .get(urlStr, (res) => {
+        if (res.statusCode !== 200) {
+          res.resume();
+          reject(new Error(`Backend status ${res.statusCode}`));
+          return;
+        }
+
+        let raw = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          raw += chunk;
+        });
+        res.on("end", () => {
+          try {
+            const parsed = JSON.parse(raw);
+            resolve(Array.isArray(parsed.todos) ? parsed.todos : []);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      })
+      .on("error", reject);
+  });
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function escapeJsString(str) {
+  return JSON.stringify(String(str));
 }
 
 function renderPage(todosList) {
@@ -100,7 +128,7 @@ function renderPage(todosList) {
   <title>Todo App</title>
   <style>
     body { font-family: Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
-    img { max-width: 100%; height: auto; border-radius: 6px; display: block; margin-bottom: 16px; }
+    img { max-width: 100%; height: auto; border-radius: 6px; }
     form { margin-bottom: 20px; display: flex; gap: 8px; }
     input { flex: 1; padding: 8px; }
     button { padding: 8px 16px; cursor: pointer; }
@@ -111,12 +139,14 @@ function renderPage(todosList) {
 <body>
   <h1>Todo App</h1>
   <img src="/image.jpg" alt="Cached Picsum image" />
-  <form onsubmit="return false;">
+  <form id="todo-form">
     <input
+      id="todo-input"
       type="text"
       name="todo"
       maxlength="140"
       placeholder="Enter a new todo (max 140 characters)"
+      required
     />
     <button type="submit">Send</button>
   </form>
@@ -124,6 +154,28 @@ function renderPage(todosList) {
   <ul>
     ${itemsHtml}
   </ul>
+  <script>
+    const backendUrl = ${escapeJsString(todoBackendPublicUrl)};
+    const form = document.getElementById("todo-form");
+    const input = document.getElementById("todo-input");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const todoText = input.value.trim();
+      if (!todoText) return;
+
+      const response = await fetch(backendUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ todo: todoText })
+      });
+
+      if (response.ok) {
+        input.value = "";
+        window.location.reload();
+      }
+    });
+  </script>
 </body>
 </html>`;
 }
@@ -147,8 +199,9 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/") {
     try {
       await ensureCachedImage();
+      const todosList = await fetchTodosFromBackend(todoBackendUrl);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(renderPage(initialTodos));
+      res.end(renderPage(todosList));
     } catch (err) {
       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
       res.end(`Error rendering page: ${err.message}\n`);

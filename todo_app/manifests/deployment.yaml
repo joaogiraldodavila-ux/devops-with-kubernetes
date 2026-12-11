@@ -19,13 +19,17 @@ spec:
             claimName: shared-data-pvc
       containers:
         - name: todo-app
-          image: joaogiraldodavila/devops-with-kubernetes:1.9
+          image: joaogiraldodavila/devops-with-kubernetes:2.2-app
           imagePullPolicy: Always
           env:
             - name: PORT
               value: "3000"
             - name: DATA_DIR
               value: "/usr/src/app/files"
+            - name: TODO_BACKEND_URL
+              value: "http://todo-backend-svc:80/todos"
+            - name: TODO_BACKEND_PUBLIC_URL
+              value: "http://localhost:3001/todos"
           volumeMounts:
             - name: shared-storage
               mountPath: /usr/src/app/files
