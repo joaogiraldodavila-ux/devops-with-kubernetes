@@ -12,10 +12,20 @@ spec:
       labels:
         app: todo-app
     spec:
+      nodeName: k3d-k3s-default-agent-0
+      volumes:
+        - name: shared-storage
+          persistentVolumeClaim:
+            claimName: shared-data-pvc
       containers:
         - name: todo-app
-          image: joaogiraldodavila/devops-with-kubernetes:1.2
+          image: joaogiraldodavila/devops-with-kubernetes:1.8
           imagePullPolicy: Always
           env:
             - name: PORT
               value: "3000"
+            - name: DATA_DIR
+              value: "/usr/src/app/files"
+          volumeMounts:
+            - name: shared-storage
+              mountPath: /usr/src/app/files
