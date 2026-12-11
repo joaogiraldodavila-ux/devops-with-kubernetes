@@ -12,38 +12,12 @@ spec:
       labels:
         app: log-output
     spec:
-      nodeName: k3d-k3s-default-agent-0
-      volumes:
-        - name: shared-logs
-          emptyDir: {}
-        - name: shared-storage
-          persistentVolumeClaim:
-            claimName: shared-data-pvc
       containers:
-        - name: log-generator
-          image: joaogiraldodavila/devops-with-kubernetes:1.7
+        - name: log-output
+          image: joaogiraldodavila/devops-with-kubernetes:2.1.1
           imagePullPolicy: Always
-          command: ["node", "writer.js"]
-          env:
-            - name: LOG_FILE
-              value: "/usr/src/app/files/log.txt"
-          volumeMounts:
-            - name: shared-logs
-              mountPath: /usr/src/app/files
-        - name: log-reader
-          image: joaogiraldodavila/devops-with-kubernetes:1.7
-          imagePullPolicy: Always
-          command: ["node", "reader.js"]
           env:
             - name: PORT
               value: "3000"
-            - name: LOG_FILE
-              value: "/usr/src/app/files/log.txt"
-            - name: COUNT_FILE
-              value: "/usr/src/app/files/pingpong.txt"
-          volumeMounts:
-            - name: shared-logs
-              mountPath: /usr/src/app/files
-            - name: shared-storage
-              mountPath: /usr/src/app/files/pingpong.txt
-              subPath: pingpong.txt
+            - name: PINGPONG_URL
+              value: "http://pingpong-svc:80/pings"
