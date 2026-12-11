@@ -19,7 +19,7 @@ spec:
             claimName: shared-data-pvc
       containers:
         - name: todo-app
-          image: joaogiraldodavila/devops-with-kubernetes:1.8
+          image: joaogiraldodavila/devops-with-kubernetes:1.9
           imagePullPolicy: Always
           env:
             - name: PORT

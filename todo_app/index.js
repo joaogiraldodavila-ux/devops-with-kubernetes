@@ -9,7 +9,11 @@ const imagePath = path.join(dataDir, "todo-image.jpg");
 const timestampPath = path.join(dataDir, "todo-image.timestamp");
 const cacheDurationMs = 10 * 60 * 1000;
 
-const todos = [];
+const initialTodos = [
+  "Learn Kubernetes basics",
+  "Deploy application to cluster",
+  "Configure persistent volumes"
+];
 
 fs.mkdirSync(dataDir, { recursive: true });
 
@@ -75,14 +79,18 @@ async function ensureCachedImage() {
   }
 }
 
-function renderPage(todosList, cachedAtMs) {
-  const remainingSec = cachedAtMs
-    ? Math.max(0, Math.ceil((cacheDurationMs - (Date.now() - cachedAtMs)) / 1000))
-    : 0;
-  const itemsHtml =
-    todosList.length === 0
-      ? "<li>No todos yet</li>"
-      : todosList.map((t) => `<li>${escapeHtml(t)}</li>`).join("\n");
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderPage(todosList) {
+  const itemsHtml = todosList
+    .map((t) => `<li>${escapeHtml(t)}</li>`)
+    .join("\n");
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -93,32 +101,31 @@ function renderPage(todosList, cachedAtMs) {
   <style>
     body { font-family: Arial, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
     img { max-width: 100%; height: auto; border-radius: 6px; display: block; margin-bottom: 16px; }
-    form { margin-bottom: 16px; display: flex; gap: 8px; }
+    form { margin-bottom: 20px; display: flex; gap: 8px; }
     input { flex: 1; padding: 8px; }
-    button { padding: 8px 14px; cursor: pointer; }
+    button { padding: 8px 16px; cursor: pointer; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
   </style>
 </head>
 <body>
   <h1>Todo App</h1>
   <img src="/image.jpg" alt="Cached Picsum image" />
-  <p>Cached image expires in ~${remainingSec}s (10 minutes total)</p>
-  <form method="POST" action="/todos">
-    <input type="text" name="todo" maxlength="140" placeholder="Enter a todo..." required />
-    <button type="submit">Create todo</button>
+  <form onsubmit="return false;">
+    <input
+      type="text"
+      name="todo"
+      maxlength="140"
+      placeholder="Enter a new todo (max 140 characters)"
+    />
+    <button type="submit">Send</button>
   </form>
+  <h2>Todos</h2>
   <ul>
     ${itemsHtml}
   </ul>
 </body>
 </html>`;
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 const server = http.createServer(async (req, res) => {
@@ -140,33 +147,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/") {
     try {
       await ensureCachedImage();
-      const cachedAtMs = fs.existsSync(timestampPath)
-        ? Number(fs.readFileSync(timestampPath, "utf8").trim()) || 0
-        : 0;
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(renderPage(todos, cachedAtMs));
+      res.end(renderPage(initialTodos));
     } catch (err) {
       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
       res.end(`Error rendering page: ${err.message}\n`);
     }
-    return;
-  }
-
-  if (req.method === "POST" && req.url === "/todos") {
-    let body = "";
-    req.on("data", (chunk) => {
-      body += chunk.toString();
-      if (body.length > 1e6) req.destroy();
-    });
-    req.on("end", () => {
-      const params = new URLSearchParams(body);
-      const todo = (params.get("todo") || "").trim();
-      if (todo && todo.length <= 140) {
-        todos.push(todo);
-      }
-      res.writeHead(302, { Location: "/" });
-      res.end();
-    });
     return;
   }
 
