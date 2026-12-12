@@ -1,4 +1,4 @@
-﻿apiVersion: apps/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: pingpong-dep
@@ -15,8 +15,27 @@ spec:
     spec:
       containers:
         - name: pingpong
-          image: joaogiraldodavila/devops-with-kubernetes:2.1
+          image: joaogiraldodavila/devops-with-kubernetes:2.7
           imagePullPolicy: Always
           env:
             - name: PORT
               value: "3000"
+            - name: POSTGRES_HOST
+              value: "postgres-svc"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_DB
