@@ -1,12 +1,26 @@
-﻿const fs = require("fs");
+const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const https = require("https");
 
-const port = process.env.PORT || 3000;
-const dataDir = process.env.DATA_DIR || "/usr/src/app/files";
-const todoBackendUrl = process.env.TODO_BACKEND_URL || "http://todo-backend-svc:80/todos";
-const todoBackendPublicUrl = process.env.TODO_BACKEND_PUBLIC_URL || "http://localhost:3001/todos";
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value || !value.trim()) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value.trim();
+}
+
+const port = Number(requireEnv("PORT"));
+if (!Number.isInteger(port) || port <= 0) {
+  throw new Error(`Invalid PORT environment variable: ${process.env.PORT}`);
+}
+
+const dataDir = requireEnv("DATA_DIR");
+const todoBackendUrl = requireEnv("TODO_BACKEND_URL");
+const todoBackendPublicUrl = requireEnv("TODO_BACKEND_PUBLIC_URL");
+const imageUrl = requireEnv("IMAGE_URL");
+
 const imagePath = path.join(dataDir, "todo-image.jpg");
 const timestampPath = path.join(dataDir, "todo-image.timestamp");
 const cacheDurationMs = 10 * 60 * 1000;
@@ -24,8 +38,8 @@ function downloadImage(url, destPath, redirectsLeft = 5) {
           res.headers.location &&
           redirectsLeft > 0
         ) {
-          const nextUrl = new URL(res.headers.location, url).toString();
           res.resume();
+          const nextUrl = new URL(res.headers.location, url).toString();
           resolve(downloadImage(nextUrl, destPath, redirectsLeft - 1));
           return;
         }
@@ -57,7 +71,6 @@ function downloadImage(url, destPath, redirectsLeft = 5) {
 
 async function ensureCachedImage() {
   let lastFetched = 0;
-
   if (fs.existsSync(timestampPath)) {
     const raw = fs.readFileSync(timestampPath, "utf8").trim();
     const parsed = Number(raw);
@@ -70,21 +83,21 @@ async function ensureCachedImage() {
   const isExpired = Date.now() - lastFetched >= cacheDurationMs;
 
   if (!hasImage || isExpired) {
-    await downloadImage("https://picsum.photos/1200", imagePath);
+    await downloadImage(imageUrl, imagePath);
     fs.writeFileSync(timestampPath, `${Date.now()}\n`, "utf8");
   }
 }
 
 function fetchTodosFromBackend(urlStr) {
   return new Promise((resolve, reject) => {
-    http
+    const client = urlStr.startsWith("https://") ? https : http;
+    client
       .get(urlStr, (res) => {
         if (res.statusCode !== 200) {
           res.resume();
           reject(new Error(`Backend status ${res.statusCode}`));
           return;
         }
-
         let raw = "";
         res.setEncoding("utf8");
         res.on("data", (chunk) => {
@@ -103,16 +116,16 @@ function fetchTodosFromBackend(urlStr) {
   });
 }
 
+function escapeJsString(str) {
+  return JSON.stringify(String(str));
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function escapeJsString(str) {
-  return JSON.stringify(String(str));
 }
 
 function renderPage(todosList) {
@@ -138,7 +151,7 @@ function renderPage(todosList) {
 </head>
 <body>
   <h1>Todo App</h1>
-  <img src="/image.jpg" alt="Cached Picsum image" />
+  <img src="/image.jpg" alt="Cached Picsum Image" />
   <form id="todo-form">
     <input
       id="todo-input"
@@ -186,7 +199,7 @@ const server = http.createServer(async (req, res) => {
       await ensureCachedImage();
       res.writeHead(200, {
         "Content-Type": "image/jpeg",
-        "Cache-Control": "no-store",
+        "Cache-Control": "no-store"
       });
       fs.createReadStream(imagePath).pipe(res);
     } catch (err) {
@@ -214,5 +227,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`Todo server started in port ${port}`);
+  console.log(`Todo app server started in port ${port}`);
 });

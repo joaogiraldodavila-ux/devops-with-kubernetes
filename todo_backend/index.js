@@ -1,6 +1,18 @@
 const http = require("http");
 
-const port = process.env.PORT || 3000;
+function requireEnv(name) {
+  const value = process.env[name];
+  if (!value || !value.trim()) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value.trim();
+}
+
+const port = Number(requireEnv("PORT"));
+if (!Number.isInteger(port) || port <= 0) {
+  throw new Error(`Invalid PORT environment variable: ${process.env.PORT}`);
+}
+
 const todos = [
   "Learn Kubernetes basics",
   "Deploy application to cluster",
@@ -39,36 +51,19 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "POST" && req.url === "/todos") {
     try {
       const raw = await readBody(req);
-      let text = "";
-
-      if (raw.trim().startsWith("{")) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.todo === "string") {
-          text = parsed.todo.trim();
-        }
-      } else {
-        const params = new URLSearchParams(raw);
-        text = (params.get("todo") || "").trim();
-      }
-
-      if (!text) {
+      const parsed = raw ? JSON.parse(raw) : {};
+      const item = typeof parsed.todo === "string" ? parsed.todo.trim() : "";
+      if (!item) {
         res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify({ error: "Todo text is required" }));
         return;
       }
-
-      if (text.length > 140) {
-        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Todo must be at most 140 characters" }));
-        return;
-      }
-
-      todos.push(text);
+      todos.push(item);
       res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ todo: text, todos }));
-    } catch (_) {
+      res.end(JSON.stringify({ todo: item, todos }));
+    } catch (err) {
       res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ error: "Invalid request body" }));
+      res.end(JSON.stringify({ error: err.message }));
     }
     return;
   }
@@ -78,5 +73,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(port, "0.0.0.0", () => {
-  console.log(`Todo backend server started in port ${port}`);
+  console.log(`Todo server started in port ${port}`);
 });
