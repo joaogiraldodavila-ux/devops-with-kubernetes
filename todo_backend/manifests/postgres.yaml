@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: todo-postgres-secret
+  namespace: proyecto
+type: Opaque
+stringData:
+  POSTGRES_USER: todo_user
+  POSTGRES_PASSWORD: todo_password
+  POSTGRES_DB: todo_db
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todo-postgres-config
+  namespace: proyecto
+data:
+  POSTGRES_HOST: todo-postgres-svc
+  POSTGRES_PORT: "5432"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: todo-postgres-svc
+  namespace: proyecto
+spec:
+  clusterIP: None
+  selector:
+    app: todo-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: todo-postgres-stset
+  namespace: proyecto
+spec:
+  serviceName: todo-postgres-svc
+  replicas: 1
+  selector:
+    matchLabels:
+      app: todo-postgres
+  template:
+    metadata:
+      labels:
+        app: todo-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: todo-postgres-secret
+            - configMapRef:
+                name: todo-postgres-config
+          volumeMounts:
+            - name: todo-postgres-data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: todo-postgres-data
+      spec:
+        accessModes: [ "ReadWriteOnce" ]
+        resources:
+          requests:
+            storage: 250Mi

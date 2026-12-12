@@ -1,4 +1,5 @@
 const http = require("http");
+const { Pool } = require("pg");
 
 function requireEnv(name) {
   const value = process.env[name];
@@ -13,20 +14,66 @@ if (!Number.isInteger(port) || port <= 0) {
   throw new Error(`Invalid PORT environment variable: ${process.env.PORT}`);
 }
 
-const todos = [
-  "Learn Kubernetes basics",
-  "Deploy application to cluster",
-  "Configure persistent volumes"
-];
+const dbHost = requireEnv("POSTGRES_HOST");
+const dbPort = Number(requireEnv("POSTGRES_PORT"));
+if (!Number.isInteger(dbPort) || dbPort <= 0) {
+  throw new Error(`Invalid POSTGRES_PORT environment variable: ${process.env.POSTGRES_PORT}`);
+}
 
-function readBody(req) {
+const dbUser = requireEnv("POSTGRES_USER");
+const dbPassword = requireEnv("POSTGRES_PASSWORD");
+const dbName = requireEnv("POSTGRES_DB");
+
+const pool = new Pool({
+  host: dbHost,
+  port: dbPort,
+  user: dbUser,
+  password: dbPassword,
+  database: dbName
+});
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS todos (
+      id SERIAL PRIMARY KEY,
+      text TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+}
+
+async function listTodos() {
+  const result = await pool.query(
+    "SELECT id, text, created_at FROM todos ORDER BY id ASC"
+  );
+  return result.rows;
+}
+
+async function createTodo(text) {
+  const result = await pool.query(
+    "INSERT INTO todos (text) VALUES ($1) RETURNING id, text, created_at",
+    [text]
+  );
+  return result.rows[0];
+}
+
+function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let raw = "";
-    req.setEncoding("utf8");
     req.on("data", (chunk) => {
       raw += chunk;
     });
-    req.on("end", () => resolve(raw));
+    req.on("end", () => {
+      if (!raw.trim()) {
+        reject(new Error("Empty request body"));
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error("Invalid JSON body"));
+      }
+    });
     req.on("error", reject);
   });
 }
@@ -42,36 +89,51 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === "GET" && req.url === "/todos") {
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ todos }));
-    return;
-  }
+  const path = (req.url || "/").split("?")[0];
 
-  if (req.method === "POST" && req.url === "/todos") {
-    try {
-      const raw = await readBody(req);
-      const parsed = raw ? JSON.parse(raw) : {};
-      const item = typeof parsed.todo === "string" ? parsed.todo.trim() : "";
-      if (!item) {
+  try {
+    if (req.method === "GET" && (path === "/todos" || path === "/")) {
+      const todos = await listTodos();
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(todos));
+      return;
+    }
+
+    if (req.method === "POST" && (path === "/todos" || path === "/")) {
+      const body = await readJsonBody(req);
+      const todoText = typeof body.text === "string"
+        ? body.text.trim()
+        : (typeof body.todo === "string" ? body.todo.trim() : "");
+
+      if (!todoText) {
         res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Todo text is required" }));
+        res.end(JSON.stringify({ error: "Field 'text' is required" }));
         return;
       }
-      todos.push(item);
+
+      const created = await createTodo(todoText);
       res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ todo: item, todos }));
-    } catch (err) {
-      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ error: err.message }));
+      res.end(JSON.stringify(created));
+      return;
     }
-    return;
+
+    res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "Not Found" }));
+  } catch (err) {
+    const status = err.message === "Empty request body" || err.message === "Invalid JSON body" ? 400 : 500;
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: err.message }));
   }
-
-  res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
-  res.end("Not Found");
 });
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`Todo server started in port ${port}`);
-});
+(async () => {
+  try {
+    await initDb();
+    server.listen(port, "0.0.0.0", () => {
+      console.log(`Todo backend started in port ${port}`);
+    });
+  } catch (err) {
+    console.error("Failed to initialize database:", err.message);
+    process.exit(1);
+  }
+})();

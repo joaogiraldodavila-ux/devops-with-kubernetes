@@ -15,11 +15,33 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: joaogiraldodavila/devops-with-kubernetes:2.6-backend
+          image: joaogiraldodavila/devops-with-kubernetes:2.8-backend
           imagePullPolicy: Always
           env:
             - name: PORT
+              value: "3000"
+            - name: POSTGRES_HOST
               valueFrom:
                 configMapKeyRef:
-                  name: todo-config
-                  key: PORT
+                  name: todo-postgres-config
+                  key: POSTGRES_HOST
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: todo-postgres-config
+                  key: POSTGRES_PORT
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: todo-postgres-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: todo-postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: todo-postgres-secret
+                  key: POSTGRES_DB
