@@ -1,4 +1,4 @@
-const http = require("http");
+﻿const http = require("http");
 const { Pool } = require("pg");
 
 function requireEnv(name) {
@@ -84,16 +84,19 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
   if (req.method === "OPTIONS") {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url} -> 204`);
     res.writeHead(204);
     res.end();
     return;
   }
 
   const path = (req.url || "/").split("?")[0];
+  console.log(`[${new Date().toISOString()}] Incoming request: ${req.method} ${path}`);
 
   try {
     if (req.method === "GET" && (path === "/todos" || path === "/")) {
       const todos = await listTodos();
+      console.log(`[${new Date().toISOString()}] GET ${path} -> 200 (count=${todos.length})`);
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(todos));
       return;
@@ -106,21 +109,32 @@ const server = http.createServer(async (req, res) => {
         : (typeof body.todo === "string" ? body.todo.trim() : "");
 
       if (!todoText) {
+        console.warn(`[${new Date().toISOString()}] Rejected POST ${path} (400): Field 'text' is required`);
         res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify({ error: "Field 'text' is required" }));
         return;
       }
 
+      if (todoText.length > 140) {
+        console.warn(`[${new Date().toISOString()}] Rejected todo (exceeds 140 chars, length=${todoText.length}): "${todoText.slice(0, 60)}..."`);
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Todo text must not exceed 140 characters" }));
+        return;
+      }
+
       const created = await createTodo(todoText);
+      console.log(`[${new Date().toISOString()}] Created todo id=${created.id} (length=${todoText.length}): "${created.text}"`);
       res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(created));
       return;
     }
 
+    console.warn(`[${new Date().toISOString()}] ${req.method} ${path} -> 404 Not Found`);
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: "Not Found" }));
   } catch (err) {
     const status = err.message === "Empty request body" || err.message === "Invalid JSON body" ? 400 : 500;
+    console.error(`[${new Date().toISOString()}] Error on ${req.method} ${path} (${status}): ${err.message}`);
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: err.message }));
   }
