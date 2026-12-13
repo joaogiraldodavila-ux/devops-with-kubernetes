@@ -1,0 +1,26 @@
+﻿apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: wiki-todo-cronjob
+  namespace: proyecto
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: wiki-todo
+              image: curlimages/curl:latest
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -eu
+                  LOC=$(curl -sI https://en.wikipedia.org/wiki/Special:Random | tr -d '\r' | awk -F': ' 'tolower($1)=="location"{print $2}' | tail -n 1)
+                  [ -n "$LOC" ] || LOC=$(curl -sIL -o /dev/null -w '%{url_effective}' https://en.wikipedia.org/wiki/Special:Random)
+                  MSG="Read $LOC"
+                  printf '{"text":"%s"}' "$MSG" | curl -sf -X POST -H "Content-Type: application/json" --data-binary @- http://todo-backend-svc:80/todos
+                  echo ""
+                  echo "Created todo: $MSG"
