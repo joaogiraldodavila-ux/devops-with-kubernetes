@@ -1,0 +1,22 @@
+﻿apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: cpu-usage-rate
+spec:
+  args:
+    - name: namespace
+      value: default
+    - name: max-cpu-rate
+      value: "0.0001"
+  metrics:
+    - name: cpu-rate-5m
+      interval: 1m
+      successCondition: result[0] <= {{args.max-cpu-rate}}
+      failureLimit: 1
+      provider:
+        prometheus:
+          address: http://prom-kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            sum(
+              rate(container_cpu_usage_seconds_total{namespace="{{args.namespace}}", container!="", pod!=""}[5m])
+            )
