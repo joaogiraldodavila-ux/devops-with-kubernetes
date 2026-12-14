@@ -1,4 +1,4 @@
-const fs = require("fs");
+﻿const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const https = require("https");
@@ -189,9 +189,23 @@ function renderPage(todosList) {
       }
     });
   </script>
+  <div id="failure-banner" style="display:none;border:2px solid #b91c1c;background:#fef2f2;color:#7f1d1d;padding:12px;margin:12px 0;border-radius:6px;">
+    <strong>System Failure</strong> — The Todo App is currently unhealthy. Please wait for recovery.
+  </div>
+  <button id="break-app-btn" type="button" onclick="triggerFailure()" style="background:#b91c1c;color:#fff;border:none;padding:8px 14px;border-radius:4px;cursor:pointer;margin-bottom:12px;">Break App</button>
+  <script>
+    async function triggerFailure() {
+      document.getElementById("failure-banner").style.display = "block";
+      try {
+        await fetch("/break", { method: "POST" });
+      } catch (e) {}
+    }
+  </script>
 </body>
 </html>`;
 }
+
+let isHealthy = true;
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/image.jpg") {
@@ -209,7 +223,26 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === "GET" && req.url === "/") {
+    const cleanUrl = (req.url || "/").split("?")[0];
+    if (req.method === "GET" && cleanUrl === "/healthz") {
+      if (!isHealthy) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ status: "unhealthy" }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+
+    if (req.method === "POST" && cleanUrl === "/break") {
+      isHealthy = false;
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ status: "unhealthy" }));
+      return;
+    }
+
+    if (req.method === "GET" && req.url === "/") {
     try {
       await ensureCachedImage();
       const todosList = await fetchTodosFromBackend(todoBackendUrl);
@@ -229,3 +262,4 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, "0.0.0.0", () => {
   console.log(`Todo app server started in port ${port}`);
 });
+

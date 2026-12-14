@@ -130,6 +130,18 @@ const server = http.createServer(async (req, res) => {
     }
 
     console.warn(`[${new Date().toISOString()}] ${req.method} ${path} -> 404 Not Found`);
+    if (req.method === "GET" && path === "/healthz") {
+      try {
+        await pool.query("SELECT 1");
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ status: "ok" }));
+      } catch (dbErr) {
+        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ status: "database not ready" }));
+      }
+      return;
+    }
+
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: "Not Found" }));
   } catch (err) {
@@ -151,3 +163,4 @@ const server = http.createServer(async (req, res) => {
     process.exit(1);
   }
 })();
+

@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+﻿apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: todo-app-dep
@@ -21,7 +21,7 @@ spec:
             claimName: shared-data-pvc
       containers:
         - name: todo-app
-          image: joaogiraldodavila/devops-with-kubernetes:2.6-app
+          image: joaogiraldodavila/devops-with-kubernetes:4.2-todo-app
           imagePullPolicy: Always
           volumeMounts:
             - name: shared-storage
@@ -29,3 +29,19 @@ spec:
           envFrom:
             - configMapRef:
                 name: todo-config
+            - configMapRef:
+                name: todo-postgres-config
+            - secretRef:
+                name: todo-postgres-secret
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
