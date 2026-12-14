@@ -1,4 +1,4 @@
-const http = require("http");
+﻿const http = require("http");
 const { Pool } = require("pg");
 
 function requireEnv(name) {
@@ -29,7 +29,7 @@ const pool = new Pool({
   port: dbPort,
   user: dbUser,
   password: dbPassword,
-  database: dbName
+  database: dbName,
 });
 
 async function initDb() {
@@ -47,9 +47,7 @@ async function initDb() {
 }
 
 async function getCounter() {
-  const result = await pool.query(
-    "SELECT counter FROM pingpong_counter WHERE id = 1"
-  );
+  const result = await pool.query("SELECT counter FROM pingpong_counter WHERE id = 1");
   return result.rows.length > 0 ? Number(result.rows[0].counter) : 0;
 }
 
@@ -65,23 +63,35 @@ async function incrementCounter() {
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === "GET" && req.url === "/pingpong") {
-      const counter = await incrementCounter();
+    if (req.method === "GET" && req.url === "/healthz") {
+      await pool.query("SELECT 1");
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(`pong ${counter}\n`);
+      res.end("ok");
       return;
     }
 
     if (req.method === "GET" && req.url === "/pings") {
+      const counter = await incrementCounter();
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`${counter}`);
+      return;
+    }
+
+    if (req.method === "GET" && req.url === "/") {
       const counter = await getCounter();
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end(`${counter}\n`);
+      res.end(`pong ${counter}\n`);
       return;
     }
 
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Not Found");
   } catch (err) {
+    if (req.method === "GET" && req.url === "/healthz") {
+      res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`Database not ready: ${err.message}`);
+      return;
+    }
     res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
     res.end(`Database error: ${err.message}\n`);
   }

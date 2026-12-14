@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+﻿apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: pingpong-dep
@@ -15,8 +15,14 @@ spec:
     spec:
       containers:
         - name: pingpong
-          image: joaogiraldodavila/devops-with-kubernetes:2.7
+          image: joaogiraldodavila/devops-with-kubernetes:4.1-pingpong
           imagePullPolicy: Always
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
           env:
             - name: PORT
               value: "3000"

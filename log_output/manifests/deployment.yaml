@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+﻿apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: log-output-dep
@@ -15,8 +15,14 @@ spec:
     spec:
       containers:
         - name: log-output
-          image: joaogiraldodavila/devops-with-kubernetes:2.1.1
+          image: joaogiraldodavila/devops-with-kubernetes:4.1-logoutput
           imagePullPolicy: Always
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
           env:
             - name: PORT
               value: "3000"
