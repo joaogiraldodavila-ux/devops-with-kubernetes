@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broadcaster-dep
+  namespace: proyecto
+spec:
+  replicas: 6
+  selector:
+    matchLabels:
+      app: broadcaster
+  template:
+    metadata:
+      labels:
+        app: broadcaster
+    spec:
+      containers:
+        - name: broadcaster
+          image: joaogiraldodavila/devops-with-kubernetes:4.6-broadcaster
+          imagePullPolicy: Always
+          env:
+            - name: NATS_URL
+              value: "nats://nats-svc.proyecto.svc.cluster.local:4222"
+            - name: NATS_SUBJECT
+              value: "todos.events"
+            - name: NATS_QUEUE_GROUP
+              value: "broadcaster-workers"
+            - name: WEBHOOK_URL
+              value: ""
+            - name: BOT_USER
+              value: "bot"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 3001
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3001
+            initialDelaySeconds: 5
+            periodSeconds: 5

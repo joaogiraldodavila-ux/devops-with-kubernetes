@@ -1,42 +1,53 @@
-﻿const http = require("http");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
 const { Pool } = require("pg");
+const { connect, StringCodec } = require("nats");
 
-function requireEnv(name) {
-  const value = process.env[name];
-  if (!value || !value.trim()) {
-    throw new Error(`Missing required environment variable: ${name}`);
-  }
-  return value.trim();
-}
-
-const port = Number(requireEnv("PORT"));
-if (!Number.isInteger(port) || port <= 0) {
-  throw new Error(`Invalid PORT environment variable: ${process.env.PORT}`);
-}
-
-const dbHost = requireEnv("POSTGRES_HOST");
-const dbPort = Number(requireEnv("POSTGRES_PORT"));
-if (!Number.isInteger(dbPort) || dbPort <= 0) {
-  throw new Error(`Invalid POSTGRES_PORT environment variable: ${process.env.POSTGRES_PORT}`);
-}
-
-const dbUser = requireEnv("POSTGRES_USER");
-const dbPassword = requireEnv("POSTGRES_PASSWORD");
-const dbName = requireEnv("POSTGRES_DB");
+const port = Number(process.env.PORT) || 3000;
+const natsUrl = process.env.NATS_URL || "nats://nats-svc.proyecto.svc.cluster.local:4222";
+const natsSubject = process.env.NATS_SUBJECT || "todos.events";
+const sc = StringCodec();
 
 const pool = new Pool({
-  host: dbHost,
-  port: dbPort,
-  user: dbUser,
-  password: dbPassword,
-  database: dbName,
+  host: process.env.POSTGRES_HOST || process.env.DB_HOST || "todo-postgres-svc",
+  port: Number(process.env.POSTGRES_PORT || process.env.DB_PORT) || 5432,
+  user: process.env.POSTGRES_USER || process.env.DB_USER || "postgres",
+  password: process.env.POSTGRES_PASSWORD || process.env.DB_PASSWORD || "postgres",
+  database: process.env.POSTGRES_DB || process.env.DB_NAME || "postgres"
 });
+
+let natsConn = null;
+
+async function getNats() {
+  if (natsConn && !natsConn.isClosed()) {
+    return natsConn;
+  }
+  natsConn = await connect({ servers: natsUrl });
+  console.log(`[${new Date().toISOString()}] Connected to NATS at ${natsUrl}`);
+  return natsConn;
+}
+
+async function publishTodoEvent(action, todo) {
+  try {
+    const nc = await getNats();
+    const payload = {
+      action,
+      todo,
+      timestamp: new Date().toISOString()
+    };
+    nc.publish(natsSubject, sc.encode(JSON.stringify(payload)));
+    console.log(`[${new Date().toISOString()}] Published NATS event (${action}) for todo id=${todo.id}`);
+  } catch (err) {
+    console.error(`[${new Date().toISOString()}] Failed to publish NATS event:`, err.message);
+  }
+}
 
 async function initDb() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS todos (
       id SERIAL PRIMARY KEY,
-      text TEXT NOT NULL,
+      text VARCHAR(140) NOT NULL,
       done BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -70,143 +81,126 @@ async function updateTodoDone(id, done) {
   return result.rows[0] || null;
 }
 
-function readJsonBody(req) {
+function sendJson(res, statusCode, payload) {
+  res.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type"
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function readRequestBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    let body = "";
     req.on("data", (chunk) => {
-      raw += chunk;
-    });
-    req.on("end", () => {
-      if (!raw.trim()) {
-        reject(new Error("Empty request body"));
-        return;
-      }
-      try {
-        resolve(JSON.parse(raw));
-      } catch {
-        reject(new Error("Invalid JSON body"));
+      body += chunk.toString("utf8");
+      if (body.length > 1e6) {
+        req.destroy();
+        reject(new Error("Payload too large"));
       }
     });
+    req.on("end", () => resolve(body));
     req.on("error", reject);
   });
 }
 
 const server = http.createServer(async (req, res) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  const cleanUrl = (req.url || "/").split("?")[0];
 
   if (req.method === "OPTIONS") {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url} -> 204`);
-    res.writeHead(204);
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type"
+    });
     res.end();
     return;
   }
 
-  const path = (req.url || "/").split("?")[0];
-  console.log(`[${new Date().toISOString()}] Incoming request: ${req.method} ${path}`);
+  if (req.method === "GET" && cleanUrl === "/healthz") {
+    try {
+      await pool.query("SELECT 1");
+      sendJson(res, 200, { status: "ok" });
+    } catch (err) {
+      sendJson(res, 500, { status: "error", error: err.message });
+    }
+    return;
+  }
 
-  try {
-    if (req.method === "GET" && (path === "/todos" || path === "/")) {
+  if (req.method === "GET" && cleanUrl === "/todos") {
+    try {
       const todos = await listTodos();
-      console.log(`[${new Date().toISOString()}] GET ${path} -> 200 (count=${todos.length})`);
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify(todos));
+      sendJson(res, 200, todos);
+    } catch (err) {
+      sendJson(res, 500, { error: err.message });
+    }
+    return;
+  }
+
+  if (req.method === "POST" && cleanUrl === "/todos") {
+    try {
+      const rawBody = await readRequestBody(req);
+      const parsed = rawBody ? JSON.parse(rawBody) : {};
+      const text = typeof parsed.todo === "string" ? parsed.todo.trim() : (typeof parsed.text === "string" ? parsed.text.trim() : "");
+      if (!text) {
+        sendJson(res, 400, { error: "Todo text is required" });
+        return;
+      }
+      if (text.length > 140) {
+        sendJson(res, 400, { error: "Todo text must be 140 characters or fewer" });
+        return;
+      }
+      const created = await createTodo(text);
+      await publishTodoEvent("created", created);
+      sendJson(res, 201, created);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message });
+    }
+    return;
+  }
+
+  const putMatch = cleanUrl.match(/^\/todos\/(\d+)$/);
+  if (req.method === "PUT" && putMatch) {
+    const id = Number(putMatch[1]);
+    if (!Number.isInteger(id) || id <= 0) {
+      sendJson(res, 400, { error: "Invalid todo id" });
       return;
     }
-
-    if (req.method === "POST" && (path === "/todos" || path === "/")) {
-      const body = await readJsonBody(req);
-      const todoText = typeof body.text === "string"
-        ? body.text.trim()
-        : (typeof body.todo === "string" ? body.todo.trim() : "");
-
-      if (!todoText) {
-        console.warn(`[${new Date().toISOString()}] Rejected POST ${path} (400): Field 'text' is required`);
-        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Field 'text' is required" }));
-        return;
-      }
-
-      if (todoText.length > 140) {
-        console.warn(`[${new Date().toISOString()}] Rejected todo (exceeds 140 chars, length=${todoText.length}): "${todoText.slice(0, 60)}..."`);
-        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Todo text must not exceed 140 characters" }));
-        return;
-      }
-
-      const created = await createTodo(todoText);
-      console.log(`[${new Date().toISOString()}] Created todo id=${created.id} (length=${todoText.length}): "${created.text}"`);
-      res.writeHead(201, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify(created));
-      return;
-    }
-
-    const putMatch = path.match(/^\/todos\/(\d+)$/);
-    if (req.method === "PUT" && putMatch) {
-      const id = Number(putMatch[1]);
-      if (!Number.isInteger(id) || id <= 0) {
-        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Invalid todo id" }));
-        return;
-      }
-
-      let doneValue = true;
-      try {
-        const body = await readJsonBody(req);
-        if (typeof body.done === "boolean") {
-          doneValue = body.done;
-        }
-      } catch (err) {
-        if (err.message !== "Empty request body") {
-          throw err;
-        }
-      }
-
+    try {
+      const rawBody = await readRequestBody(req);
+      const parsed = rawBody ? JSON.parse(rawBody) : {};
+      const doneValue = typeof parsed.done === "boolean" ? parsed.done : true;
       const updated = await updateTodoDone(id, doneValue);
       if (!updated) {
-        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "Todo not found" }));
+        sendJson(res, 404, { error: "Todo not found" });
         return;
       }
-
-      console.log(`[${new Date().toISOString()}] Updated todo id=${updated.id} done=${updated.done}`);
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify(updated));
-      return;
+      await publishTodoEvent("updated", updated);
+      sendJson(res, 200, updated);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message });
     }
-
-    if (req.method === "GET" && path === "/healthz") {
-      try {
-        await pool.query("SELECT 1");
-        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ status: "ok" }));
-      } catch (dbErr) {
-        res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ status: "database not ready" }));
-      }
-      return;
-    }
-
-    console.warn(`[${new Date().toISOString()}] ${req.method} ${path} -> 404 Not Found`);
-    res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ error: "Not Found" }));
-  } catch (err) {
-    const status = err.message === "Empty request body" || err.message === "Invalid JSON body" ? 400 : 500;
-    console.error(`[${new Date().toISOString()}] Error on ${req.method} ${path} (${status}): ${err.message}`);
-    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify({ error: err.message }));
+    return;
   }
+
+  sendJson(res, 404, { error: "Not found" });
 });
 
-(async () => {
+async function start() {
+  await initDb();
   try {
-    await initDb();
-    server.listen(port, "0.0.0.0", () => {
-      console.log(`Todo backend started in port ${port}`);
-    });
+    await getNats();
   } catch (err) {
-    console.error("Failed to initialize database:", err.message);
-    process.exit(1);
+    console.warn(`[${new Date().toISOString()}] Initial NATS connect warning: ${err.message}`);
   }
-})();
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`Todo backend started in port ${port}`);
+  });
+}
+
+start().catch((err) => {
+  console.error("Failed to start todo backend:", err);
+  process.exit(1);
+});

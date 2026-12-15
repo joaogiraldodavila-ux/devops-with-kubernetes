@@ -3,6 +3,7 @@
   "version": "2.8.0",
   "private": true,
   "dependencies": {
+    "nats": "^2.29.3",
     "pg": "^8.13.1"
   }
 }
