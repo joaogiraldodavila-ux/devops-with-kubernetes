@@ -1,0 +1,74 @@
+name: Project GitOps CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'todo_app/**'
+      - '!todo_app/manifests/deployment.yaml'
+      - 'todo_backend/**'
+      - '!todo_backend/manifests/deployment.yaml'
+      - 'broadcaster/**'
+      - '!broadcaster/manifests/deployment.yaml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-update-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Detect changed components and update manifests
+        id: update_manifests
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          UPDATED=0
+
+          for comp in todo_app todo_backend broadcaster; do
+            if git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -q "^${comp}/"; then
+              if [ "$comp" = "todo_app" ]; then
+                TAG="4.8-todo-app-${SHORT_SHA}"
+                MANIFEST="todo_app/manifests/deployment.yaml"
+              elif [ "$comp" = "todo_backend" ]; then
+                TAG="4.8-todo-backend-${SHORT_SHA}"
+                MANIFEST="todo_backend/manifests/deployment.yaml"
+              else
+                TAG="4.8-broadcaster-${SHORT_SHA}"
+                MANIFEST="broadcaster/manifests/deployment.yaml"
+              fi
+
+              IMAGE="${DOCKER_USER}/devops-with-kubernetes:${TAG}"
+              docker build -t "${IMAGE}" "./${comp}"
+              docker push "${IMAGE}"
+
+              sed -i "s|image: .*devops-with-kubernetes:.*|image: ${IMAGE}|g" "${MANIFEST}"
+              git add "${MANIFEST}"
+              UPDATED=1
+            fi
+          done
+
+          echo "updated=${UPDATED}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push updated deployment manifests
+        if: steps.update_manifests.outputs.updated == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "GitOps: update project deployment image [skip ci]"
+          git push
