@@ -17,17 +17,22 @@ on:
     tags:
       - '*'
 
-permissions:
-  contents: write
-
 jobs:
   deploy-environments:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout code repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Checkout config repository
+        uses: actions/checkout@v4
+        with:
+          repository: joaogiraldodavila-ux/devops-with-kubernetes-config
+          token: ${{ secrets.CONFIG_REPO_TOKEN }}
+          ref: main
+          path: config-repo
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -51,34 +56,36 @@ jobs:
           for comp in todo_app todo_backend broadcaster; do
             if git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -q "^${comp}/"; then
               if [ "$comp" = "todo_app" ]; then
-                TAG="4.9-pruebas-todo-app-${SHORT_SHA}"
-                MANIFEST="todo_app/manifests-pruebas/deployment.yaml"
+                TAG="4.10-pruebas-todo-app-${SHORT_SHA}"
+                MANIFEST="config-repo/pruebas/todo_app/deployment.yaml"
               elif [ "$comp" = "todo_backend" ]; then
-                TAG="4.9-pruebas-todo-backend-${SHORT_SHA}"
-                MANIFEST="todo_backend/manifests-pruebas/deployment.yaml"
+                TAG="4.10-pruebas-todo-backend-${SHORT_SHA}"
+                MANIFEST="config-repo/pruebas/todo_backend/deployment.yaml"
               else
-                TAG="4.9-pruebas-broadcaster-${SHORT_SHA}"
-                MANIFEST="broadcaster/manifests-pruebas/deployment.yaml"
+                TAG="4.10-pruebas-broadcaster-${SHORT_SHA}"
+                MANIFEST="config-repo/pruebas/broadcaster/deployment.yaml"
               fi
 
               IMAGE="${DOCKER_USER}/devops-with-kubernetes:${TAG}"
               docker build -t "${IMAGE}" "./${comp}"
               docker push "${IMAGE}"
               sed -i "s|image: .*devops-with-kubernetes:.*|image: ${IMAGE}|g" "${MANIFEST}"
-              git add "${MANIFEST}"
               UPDATED=1
             fi
           done
 
           echo "updated=${UPDATED}" >> "$GITHUB_OUTPUT"
 
-      - name: Commit pruebas manifest updates
+      - name: Push pruebas manifest updates to config repo
         if: steps.deploy_pruebas.outputs.updated == '1'
         run: |
+          set -euo pipefail
+          cd config-repo
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "GitOps(pruebas): update deployment image [skip ci]"
-          git push origin HEAD:main
+          git add .
+          git commit -m "GitOps(pruebas): update deployment image"
+          git push origin main
 
       - name: Deploy to produccion on tagged commit
         if: github.ref_type == 'tag'
@@ -90,26 +97,25 @@ jobs:
 
           for comp in todo_app todo_backend broadcaster; do
             if [ "$comp" = "todo_app" ]; then
-              IMG_TAG="4.9-prod-todo-app-${TAG_NAME}"
-              MANIFEST="todo_app/manifests-produccion/deployment.yaml"
+              IMG_TAG="4.10-prod-todo-app-${TAG_NAME}"
+              MANIFEST="config-repo/produccion/todo_app/deployment.yaml"
             elif [ "$comp" = "todo_backend" ]; then
-              IMG_TAG="4.9-prod-todo-backend-${TAG_NAME}"
-              MANIFEST="todo_backend/manifests-produccion/deployment.yaml"
+              IMG_TAG="4.10-prod-todo-backend-${TAG_NAME}"
+              MANIFEST="config-repo/produccion/todo_backend/deployment.yaml"
             else
-              IMG_TAG="4.9-prod-broadcaster-${TAG_NAME}"
-              MANIFEST="broadcaster/manifests-produccion/deployment.yaml"
+              IMG_TAG="4.10-prod-broadcaster-${TAG_NAME}"
+              MANIFEST="config-repo/produccion/broadcaster/deployment.yaml"
             fi
 
             IMAGE="${DOCKER_USER}/devops-with-kubernetes:${IMG_TAG}"
             docker build -t "${IMAGE}" "./${comp}"
             docker push "${IMAGE}"
             sed -i "s|image: .*devops-with-kubernetes:.*|image: ${IMAGE}|g" "${MANIFEST}"
-            git add "${MANIFEST}"
           done
 
-          git checkout -B main
-          git pull origin main --rebase || true
+          cd config-repo
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "GitOps(produccion): release ${TAG_NAME} [skip ci]" || true
+          git add .
+          git commit -m "GitOps(produccion): release ${TAG_NAME}" || true
           git push origin main

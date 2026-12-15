@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes.git
+    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes-config.git
     targetRevision: main
-    path: todo_app/manifests-pruebas
+    path: pruebas/todo_app
   destination:
     server: https://kubernetes.default.svc
     namespace: pruebas

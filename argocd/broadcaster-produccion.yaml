@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes.git
+    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes-config.git
     targetRevision: main
-    path: broadcaster/manifests-produccion
+    path: produccion/broadcaster
   destination:
     server: https://kubernetes.default.svc
     namespace: produccion
