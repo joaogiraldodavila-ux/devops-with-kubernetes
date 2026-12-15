@@ -1,0 +1,60 @@
+name: Log Output GitOps CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "log_output/**"
+      - "!log_output/manifests/deployment.yaml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-update-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push new image tag
+        id: build_image
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          IMAGE_TAG="4.7-logoutput-${SHORT_SHA}"
+          FULL_IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/devops-with-kubernetes:${IMAGE_TAG}"
+          docker build -t "$FULL_IMAGE" ./log_output
+          docker push "$FULL_IMAGE"
+          echo "full_image=$FULL_IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Update deployment manifest image
+        run: |
+          FULL_IMAGE="${{ steps.build_image.outputs.full_image }}"
+          python3 -c '
+          from pathlib import Path
+          import re
+          p = Path("log_output/manifests/deployment.yaml")
+          content = p.read_text(encoding="utf-8")
+          updated = re.sub(r"joaogiraldodavila/devops-with-kubernetes:[^\s\"'\''\r\n]+", "'"$FULL_IMAGE"'", content)
+          p.write_text(updated, encoding="utf-8")
+          '
+
+      - name: Commit and push manifest change
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add log_output/manifests/deployment.yaml
+          if ! git diff --staged --quiet; then
+            git commit -m "GitOps: update log-output image to ${{ steps.build_image.outputs.full_image }}"
+            git push
+          fi

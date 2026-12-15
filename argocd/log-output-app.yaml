@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: log-output
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes.git
+    targetRevision: main
+    path: log_output/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ejercicios
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
