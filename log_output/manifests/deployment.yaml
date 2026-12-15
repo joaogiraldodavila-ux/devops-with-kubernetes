@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: log-output
-          image: joaogiraldodavila/devops-with-kubernetes:4.1-logoutput
+          image: joaogiraldodavila/devops-with-kubernetes:4.7-logoutput-92288bd
           imagePullPolicy: Always
           readinessProbe:
             httpGet:
