@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: broadcaster-dep
+  namespace: pruebas
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: broadcaster
+  template:
+    metadata:
+      labels:
+        app: broadcaster
+    spec:
+      containers:
+        - name: broadcaster
+          image: joaogiraldodavila/devops-with-kubernetes:4.6-broadcaster
+          imagePullPolicy: Always
+          env:
+            - name: NATS_URL
+              value: "nats://nats-svc.proyecto.svc.cluster.local:4222"
+            - name: NATS_SUBJECT
+              value: "todos.events"
+            - name: NATS_QUEUE_GROUP
+              value: "broadcaster-workers"
+            - name: WEBHOOK_URL
+              value: ""
+            - name: BOT_USER
+              value: "bot-staging"

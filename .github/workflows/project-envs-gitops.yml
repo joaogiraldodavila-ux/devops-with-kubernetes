@@ -1,0 +1,115 @@
+name: Project Envs GitOps CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'todo_app/**'
+      - '!todo_app/manifests-pruebas/**'
+      - '!todo_app/manifests-produccion/**'
+      - 'todo_backend/**'
+      - '!todo_backend/manifests-pruebas/**'
+      - '!todo_backend/manifests-produccion/**'
+      - 'broadcaster/**'
+      - '!broadcaster/manifests-pruebas/**'
+      - '!broadcaster/manifests-produccion/**'
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  deploy-environments:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Deploy to pruebas on main push
+        if: github.ref_type == 'branch' && github.ref_name == 'main'
+        id: deploy_pruebas
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          UPDATED=0
+
+          for comp in todo_app todo_backend broadcaster; do
+            if git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -q "^${comp}/"; then
+              if [ "$comp" = "todo_app" ]; then
+                TAG="4.9-pruebas-todo-app-${SHORT_SHA}"
+                MANIFEST="todo_app/manifests-pruebas/deployment.yaml"
+              elif [ "$comp" = "todo_backend" ]; then
+                TAG="4.9-pruebas-todo-backend-${SHORT_SHA}"
+                MANIFEST="todo_backend/manifests-pruebas/deployment.yaml"
+              else
+                TAG="4.9-pruebas-broadcaster-${SHORT_SHA}"
+                MANIFEST="broadcaster/manifests-pruebas/deployment.yaml"
+              fi
+
+              IMAGE="${DOCKER_USER}/devops-with-kubernetes:${TAG}"
+              docker build -t "${IMAGE}" "./${comp}"
+              docker push "${IMAGE}"
+              sed -i "s|image: .*devops-with-kubernetes:.*|image: ${IMAGE}|g" "${MANIFEST}"
+              git add "${MANIFEST}"
+              UPDATED=1
+            fi
+          done
+
+          echo "updated=${UPDATED}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit pruebas manifest updates
+        if: steps.deploy_pruebas.outputs.updated == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "GitOps(pruebas): update deployment image [skip ci]"
+          git push origin HEAD:main
+
+      - name: Deploy to produccion on tagged commit
+        if: github.ref_type == 'tag'
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          set -euo pipefail
+          TAG_NAME="${GITHUB_REF_NAME}"
+
+          for comp in todo_app todo_backend broadcaster; do
+            if [ "$comp" = "todo_app" ]; then
+              IMG_TAG="4.9-prod-todo-app-${TAG_NAME}"
+              MANIFEST="todo_app/manifests-produccion/deployment.yaml"
+            elif [ "$comp" = "todo_backend" ]; then
+              IMG_TAG="4.9-prod-todo-backend-${TAG_NAME}"
+              MANIFEST="todo_backend/manifests-produccion/deployment.yaml"
+            else
+              IMG_TAG="4.9-prod-broadcaster-${TAG_NAME}"
+              MANIFEST="broadcaster/manifests-produccion/deployment.yaml"
+            fi
+
+            IMAGE="${DOCKER_USER}/devops-with-kubernetes:${IMG_TAG}"
+            docker build -t "${IMAGE}" "./${comp}"
+            docker push "${IMAGE}"
+            sed -i "s|image: .*devops-with-kubernetes:.*|image: ${IMAGE}|g" "${MANIFEST}"
+            git add "${MANIFEST}"
+          done
+
+          git checkout -B main
+          git pull origin main --rebase || true
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "GitOps(produccion): release ${TAG_NAME} [skip ci]" || true
+          git push origin main

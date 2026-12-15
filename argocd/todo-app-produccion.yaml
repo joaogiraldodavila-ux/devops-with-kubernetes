@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: todo-app-produccion
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes.git
+    targetRevision: main
+    path: todo_app/manifests-produccion
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: produccion
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

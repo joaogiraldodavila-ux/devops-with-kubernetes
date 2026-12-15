@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: todo-db-backup-cronjob
+  namespace: produccion
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: pg-backup
+              image: postgres:16
+              envFrom:
+                - configMapRef:
+                    name: todo-postgres-config
+                - secretRef:
+                    name: todo-postgres-secret
+              command:
+                - /bin/sh
+                - -c
+                - 'PGPASSWORD="" pg_dump -h "" -p "" -U "" "" > /tmp/backup.sql && echo "Backup completed for "'

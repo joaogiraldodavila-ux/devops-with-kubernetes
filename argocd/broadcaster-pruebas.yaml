@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: broadcaster-pruebas
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/joaogiraldodavila-ux/devops-with-kubernetes.git
+    targetRevision: main
+    path: broadcaster/manifests-pruebas
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: pruebas
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

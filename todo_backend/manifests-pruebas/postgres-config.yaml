@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: todo-postgres-config
+  namespace: pruebas
+data:
+  POSTGRES_HOST: "todo-postgres-svc"
+  POSTGRES_PORT: "5432"
