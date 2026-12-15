@@ -1,4 +1,4 @@
-﻿const fs = require("fs");
+const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const https = require("https");
@@ -188,6 +188,19 @@ function renderPage(todosList) {
         window.location.reload();
       }
     });
+
+async function markDone(id) {
+  const baseUrl = backendUrl.replace(/\/+$/, "");
+  const targetUrl = baseUrl.endsWith("/todos") ? `/` : `/todos/`;
+  const response = await fetch(targetUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ done: true })
+  });
+  if (response.ok) {
+    window.location.reload();
+  }
+}
   </script>
   <div id="failure-banner" style="display:none;border:2px solid #b91c1c;background:#fef2f2;color:#7f1d1d;padding:12px;margin:12px 0;border-radius:6px;">
     <strong>System Failure</strong> — The Todo App is currently unhealthy. Please wait for recovery.
@@ -242,7 +255,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (req.method === "GET" && req.url === "/") {
+    if (req.method === "GET" && cleanUrl === "/") {
     try {
       await ensureCachedImage();
       const todosList = await fetchTodosFromBackend(todoBackendUrl);

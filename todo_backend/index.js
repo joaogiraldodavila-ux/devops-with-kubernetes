@@ -29,7 +29,7 @@ const pool = new Pool({
   port: dbPort,
   user: dbUser,
   password: dbPassword,
-  database: dbName
+  database: dbName,
 });
 
 async function initDb() {
@@ -37,24 +37,37 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS todos (
       id SERIAL PRIMARY KEY,
       text TEXT NOT NULL,
+      done BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `);
+  await pool.query(`
+    ALTER TABLE todos
+    ADD COLUMN IF NOT EXISTS done BOOLEAN NOT NULL DEFAULT FALSE
   `);
 }
 
 async function listTodos() {
   const result = await pool.query(
-    "SELECT id, text, created_at FROM todos ORDER BY id ASC"
+    "SELECT id, text, done, created_at FROM todos ORDER BY id ASC"
   );
   return result.rows;
 }
 
 async function createTodo(text) {
   const result = await pool.query(
-    "INSERT INTO todos (text) VALUES ($1) RETURNING id, text, created_at",
+    "INSERT INTO todos (text, done) VALUES ($1, FALSE) RETURNING id, text, done, created_at",
     [text]
   );
   return result.rows[0];
+}
+
+async function updateTodoDone(id, done) {
+  const result = await pool.query(
+    "UPDATE todos SET done = $1 WHERE id = $2 RETURNING id, text, done, created_at",
+    [done, id]
+  );
+  return result.rows[0] || null;
 }
 
 function readJsonBody(req) {
@@ -80,7 +93,7 @@ function readJsonBody(req) {
 
 const server = http.createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
   if (req.method === "OPTIONS") {
@@ -129,7 +142,40 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    console.warn(`[${new Date().toISOString()}] ${req.method} ${path} -> 404 Not Found`);
+    const putMatch = path.match(/^\/todos\/(\d+)$/);
+    if (req.method === "PUT" && putMatch) {
+      const id = Number(putMatch[1]);
+      if (!Number.isInteger(id) || id <= 0) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Invalid todo id" }));
+        return;
+      }
+
+      let doneValue = true;
+      try {
+        const body = await readJsonBody(req);
+        if (typeof body.done === "boolean") {
+          doneValue = body.done;
+        }
+      } catch (err) {
+        if (err.message !== "Empty request body") {
+          throw err;
+        }
+      }
+
+      const updated = await updateTodoDone(id, doneValue);
+      if (!updated) {
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Todo not found" }));
+        return;
+      }
+
+      console.log(`[${new Date().toISOString()}] Updated todo id=${updated.id} done=${updated.done}`);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(updated));
+      return;
+    }
+
     if (req.method === "GET" && path === "/healthz") {
       try {
         await pool.query("SELECT 1");
@@ -142,6 +188,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    console.warn(`[${new Date().toISOString()}] ${req.method} ${path} -> 404 Not Found`);
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ error: "Not Found" }));
   } catch (err) {
@@ -163,4 +210,3 @@ const server = http.createServer(async (req, res) => {
     process.exit(1);
   }
 })();
-

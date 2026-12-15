@@ -1,4 +1,4 @@
-﻿apiVersion: apps/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: todo-backend-dep
@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: joaogiraldodavila/devops-with-kubernetes:4.2-todo-backend
+          image: joaogiraldodavila/devops-with-kubernetes:4.5-todo-backend
           imagePullPolicy: Always
           env:
             - name: PORT
