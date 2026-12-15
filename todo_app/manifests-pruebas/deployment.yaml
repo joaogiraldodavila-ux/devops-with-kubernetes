@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: todo-app
-          image: joaogiraldodavila/devops-with-kubernetes:4.5-todo-app
+          image: joaogiraldodavila/devops-with-kubernetes:4.9-pruebas-todo-app-99af78d
           imagePullPolicy: Always
           envFrom:
             - configMapRef:
