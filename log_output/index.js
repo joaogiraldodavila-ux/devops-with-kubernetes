@@ -1,4 +1,4 @@
-﻿const http = require("http");
+const http = require("http");
 const crypto = require("crypto");
 
 const port = process.env.PORT || 3000;
@@ -65,3 +65,5 @@ const server = http.createServer(async (req, res) => {
 server.listen(port, "0.0.0.0", () => {
   console.log(`Log output server started in port ${port}`);
 });
+
+// GitOps 4.7 automatic update check
