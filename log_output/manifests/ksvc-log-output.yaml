@@ -1,0 +1,25 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-output-dep
+  namespace: exercises
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: log-output
+  template:
+    metadata:
+      labels:
+        app: log-output
+    spec:
+      containers:
+        - name: log-output
+          image: joaogiraldodavila/devops-with-kubernetes:5.3-logoutput
+          ports:
+            - containerPort: 3000
+          env:
+            - name: PINGPONG_URL
+              value: "http://pingpong.exercises.svc.cluster.local/pings"
+            - name: MESSAGE
+              value: "hello exercises"
