@@ -1,0 +1,84 @@
+﻿apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wiki-nginx-conf
+  namespace: ejercicios
+data:
+  default.conf: |
+    server {
+        listen 80;
+        server_name _;
+        root /usr/share/nginx/html/www;
+        index index.html;
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wiki-server-dep
+  namespace: ejercicios
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: wiki-server
+  template:
+    metadata:
+      labels:
+        app: wiki-server
+    spec:
+      volumes:
+        - name: shared-www
+          emptyDir: {}
+        - name: nginx-conf-vol
+          configMap:
+            name: wiki-nginx-conf
+      initContainers:
+        - name: wiki-init
+          image: curlimages/curl:8.11.1
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /www
+              curl -fsSL -A "DevOpsWithKubernetesExercise5.4/1.0 (student@example.com)" "https://en.wikipedia.org/wiki/Kubernetes" -o /www/index.html
+              cp /www/index.html /www/kubernetes.html
+              echo "Init downloaded Kubernetes page successfully."
+          volumeMounts:
+            - name: shared-www
+              mountPath: /www
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: shared-www
+              mountPath: /usr/share/nginx/html/www
+            - name: nginx-conf-vol
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+        - name: wiki-sidecar
+          image: curlimages/curl:8.11.1
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /www
+              while true; do
+                SLEEP_SEC=$((300 + RANDOM % 601))
+                echo "Sidecar sleeping for ${SLEEP_SEC} seconds..."
+                sleep "$SLEEP_SEC"
+                echo "Fetching random Wikipedia page..."
+                curl -fsSL -A "DevOpsWithKubernetesExercise5.4/1.0 (student@example.com)" "https://en.wikipedia.org/wiki/Special:Random" -o /www/random.html.tmp && mv /www/random.html.tmp /www/random.html
+                cp /www/random.html /www/index.html
+                echo "Sidecar updated random Wikipedia page at $(date -u)."
+              done
+          volumeMounts:
+            - name: shared-www
+              mountPath: /www
