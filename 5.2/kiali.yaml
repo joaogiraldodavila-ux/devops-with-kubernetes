@@ -1,0 +1,3 @@
+﻿external_services:
+  prometheus:
+    url: http://prom-kube-prometheus-stack-prometheus.monitoring:9090
