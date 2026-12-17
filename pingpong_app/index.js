@@ -77,6 +77,13 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "GET" && req.url === "/pingpong") {
+      const counter = await getCounter();
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(`pong ${counter}\n`);
+      return;
+    }
+
     if (req.method === "GET" && req.url === "/") {
       const counter = await getCounter();
       res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
@@ -92,6 +99,7 @@ const server = http.createServer(async (req, res) => {
       res.end(`Database not ready: ${err.message}`);
       return;
     }
+
     res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
     res.end(`Database error: ${err.message}\n`);
   }

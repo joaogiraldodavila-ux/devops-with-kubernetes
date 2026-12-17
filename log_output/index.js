@@ -51,14 +51,8 @@ function fetchGreeting(urlStr) {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/healthz") {
-    try {
-      await fetchPingCount(pingpongUrl);
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("ok");
-    } catch (err) {
-      res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
-      res.end("Pingpong not ready: " + err.message);
-    }
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("ok");
     return;
   }
 
