@@ -1,0 +1,20 @@
+﻿name: Deploy 3.6
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  validate-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Kustomize build
+        run: kubectl kustomize ./log_output/manifests > /dev/null
+
+      - name: Apply manifests (enable when using self-hosted runner or kubeconfig secret)
+        if: false
+        run: kubectl apply -k ./log_output/manifests
