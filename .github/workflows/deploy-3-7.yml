@@ -1,0 +1,48 @@
+﻿name: Deploy 3.7 (Per-Branch Environments)
+
+on:
+  push:
+    branches:
+      - '**'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve target namespace
+        id: ns
+        run: |
+          BRANCH_NAME="${GITHUB_REF_NAME}"
+          if [ "$BRANCH_NAME" = "main" ]; then
+            TARGET_NS="ejercicios"
+          else
+            TARGET_NS="$BRANCH_NAME"
+          fi
+          echo "namespace=$TARGET_NS" >> "$GITHUB_OUTPUT"
+          echo "Deploying branch '$BRANCH_NAME' to namespace '$TARGET_NS'"
+
+      - name: Render Kustomize for target namespace
+        run: |
+          TMP_DIR="$(mktemp -d)"
+          cp -R ./log_output/manifests/* "$TMP_DIR/"
+          cat <<EOF > "$TMP_DIR/kustomization.yaml"
+          apiVersion: kustomize.config.k8s.io/v1beta1
+          kind: Kustomization
+          namespace: ${{ steps.ns.outputs.namespace }}
+          resources:
+            - deployment.yaml
+            - service.yaml
+            - gateway.yaml
+            - httproute.yaml
+          EOF
+          kubectl kustomize "$TMP_DIR" > /tmp/rendered-manifests.yaml
+          head -n 25 /tmp/rendered-manifests.yaml
+
+      - name: Apply to cluster (enable when using self-hosted runner or kubeconfig secret)
+        if: false
+        run: |
+          kubectl create namespace "${{ steps.ns.outputs.namespace }}" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -f /tmp/rendered-manifests.yaml
