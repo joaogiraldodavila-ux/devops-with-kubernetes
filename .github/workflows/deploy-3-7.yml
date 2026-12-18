@@ -12,6 +12,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
       - name: Resolve target namespace
         id: ns
         run: |
@@ -28,16 +31,7 @@ jobs:
         run: |
           TMP_DIR="$(mktemp -d)"
           cp -R ./log_output/manifests/* "$TMP_DIR/"
-          cat <<EOF > "$TMP_DIR/kustomization.yaml"
-          apiVersion: kustomize.config.k8s.io/v1beta1
-          kind: Kustomization
-          namespace: ${{ steps.ns.outputs.namespace }}
-          resources:
-            - deployment.yaml
-            - service.yaml
-            - gateway.yaml
-            - httproute.yaml
-          EOF
+          sed -i "s/^namespace:.*/namespace: ${{ steps.ns.outputs.namespace }}/" "$TMP_DIR/kustomization.yaml"
           kubectl kustomize "$TMP_DIR" > /tmp/rendered-manifests.yaml
           head -n 25 /tmp/rendered-manifests.yaml
 
