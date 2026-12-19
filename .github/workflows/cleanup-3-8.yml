@@ -1,0 +1,22 @@
+﻿name: Cleanup 3.8 (Delete Branch Environment)
+
+on:
+  delete:
+
+jobs:
+  cleanup:
+    if: github.event.ref_type == 'branch' && github.event.ref != 'main' && github.event.ref != 'ejercicios'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Show target namespace to delete
+        run: |
+          TARGET_NS="${{ github.event.ref }}"
+          echo "Branch '${{ github.event.ref }}' deleted. Target namespace for cleanup: '$TARGET_NS'"
+
+      - name: Delete branch namespace (enable when using self-hosted runner or kubeconfig secret)
+        if: false
+        run: |
+          kubectl delete namespace "${{ github.event.ref }}" --ignore-not-found
